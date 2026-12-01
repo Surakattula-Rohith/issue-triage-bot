@@ -2,6 +2,7 @@ package com.surakattula.triage.storage;
 
 import com.surakattula.triage.github.GitHubIssue;
 import java.time.ZoneOffset;
+import java.util.List;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -45,5 +46,27 @@ public class IssueRepository {
         return jdbc.sql("SELECT COUNT(*) FROM issues")
                 .query(Long.class)
                 .single();
+    }
+
+    /**
+     * Numbers of the issues maintainers labelled "status: duplicate", oldest first.
+     */
+    public List<Integer> duplicateNumbers() {
+        return jdbc.sql("SELECT number FROM issues WHERE 'status: duplicate' = ANY (labels) ORDER BY number")
+                .query(Integer.class)
+                .list();
+    }
+
+    /**
+     * Record that {@code number} is a duplicate of {@code original} (or update it if already recorded).
+     */
+    public void saveDuplicate(int number, int original) {
+        jdbc.sql("""
+                        INSERT INTO duplicate_of (number, original) VALUES (:number, :original)
+                        ON CONFLICT (number) DO UPDATE SET original = EXCLUDED.original
+                        """)
+                .param("number", number)
+                .param("original", original)
+                .update();
     }
 }

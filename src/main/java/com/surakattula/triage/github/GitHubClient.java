@@ -6,6 +6,7 @@ import java.util.function.Consumer;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
+import org.springframework.resilience.annotation.Retryable;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.util.UriComponentsBuilder;
@@ -40,6 +41,20 @@ public class GitHubClient {
                 .uri("/repos/{owner}/{repo}/issues/{number}", owner, repo, number)
                 .retrieve()
                 .body(GitHubIssue.class);
+    }
+
+    /**
+     * The comments on one issue, oldest first (up to 100, which covers almost every issue).
+     * GitHub sometimes drops a request at high volume, so a failed call is retried
+     * after 1 s, then 2 s, then 4 s (exponential backoff) before giving up.
+     */
+    @Retryable(maxRetries = 3, delay = 1000, multiplier = 2)
+    public List<GitHubComment> comments(String owner, String repo, int number) {
+        GitHubComment[] comments = restClient.get()
+                .uri("/repos/{owner}/{repo}/issues/{number}/comments?per_page=100", owner, repo, number)
+                .retrieve()
+                .body(GitHubComment[].class);
+        return List.of(comments);
     }
 
     /**
