@@ -1,6 +1,7 @@
 package com.surakattula.triage.answerkey;
 
 import com.surakattula.triage.github.GitHubClient;
+import com.surakattula.triage.github.GitHubClient.RateLimit;
 import com.surakattula.triage.storage.IssueRepository;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
@@ -28,9 +29,15 @@ public class AnswerKeyBuilder {
     }
 
     public void run() throws Exception {
-        System.out.println("GitHub requests left: " + gitHub.requestsLeft());
-        long start = System.currentTimeMillis();
+        RateLimit rateLimit = gitHub.rateLimit();
+        System.out.println("GitHub requests left: " + rateLimit);
         List<Integer> duplicates = repository.duplicateNumbers();
+        if (rateLimit.remaining() < duplicates.size()) { // one request per duplicate: stop now rather than halfway
+            System.out.println("Not enough GitHub requests: need " + duplicates.size() + ", have "
+                    + rateLimit.remaining() + ". Try again after " + rateLimit.resetTime() + ".");
+            return;
+        }
+        long start = System.currentTimeMillis();
         AtomicInteger checked = new AtomicInteger();
         AtomicInteger found = new AtomicInteger();
 
@@ -59,6 +66,6 @@ public class AnswerKeyBuilder {
         long seconds = (System.currentTimeMillis() - start) / 1000;
         System.out.println("Done in " + seconds + " s. Originals found for " + found.get()
                 + " of " + duplicates.size() + " duplicates.");
-        System.out.println("GitHub requests left: " + gitHub.requestsLeft());
+        System.out.println("GitHub requests left: " + gitHub.rateLimit());
     }
 }

@@ -22,7 +22,7 @@ public class IssueDownload {
     }
 
     public void run() {
-        System.out.println("GitHub requests left: " + gitHub.requestsLeft());
+        System.out.println("GitHub requests left: " + gitHub.rateLimit());
         long start = System.currentTimeMillis();
         // A lambda can't change a local int, so the counters are objects it can update
         AtomicInteger pages = new AtomicInteger();
@@ -40,6 +40,6 @@ public class IssueDownload {
 
         long seconds = (System.currentTimeMillis() - start) / 1000;
         System.out.println("Done in " + seconds + " s. Issues in the database: " + repository.count());
-        System.out.println("GitHub requests left: " + gitHub.requestsLeft());
+        System.out.println("GitHub requests left: " + gitHub.rateLimit());
     }
 }

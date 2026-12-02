@@ -1,6 +1,10 @@
 package com.surakattula.triage.github;
 
 import java.net.URI;
+import java.time.Instant;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.function.Consumer;
 import org.springframework.beans.factory.annotation.Value;
@@ -8,6 +12,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.resilience.annotation.Retryable;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.util.UriComponentsBuilder;
 
@@ -47,8 +52,10 @@ public class GitHubClient {
      * The comments on one issue, oldest first (up to 100, which covers almost every issue).
      * GitHub sometimes drops a request at high volume, so a failed call is retried
      * after 1 s, then 2 s, then 4 s (exponential backoff) before giving up.
+     * Client errors (4xx, e.g. 403 rate limit exceeded or 404 not found) are not retried:
+     * trying again a few seconds later can't fix them.
      */
-    @Retryable(maxRetries = 3, delay = 1000, multiplier = 2)
+    @Retryable(excludes = HttpClientErrorException.class, maxRetries = 3, delay = 1000, multiplier = 2)
     public List<GitHubComment> comments(String owner, String repo, int number) {
         GitHubComment[] comments = restClient.get()
                 .uri("/repos/{owner}/{repo}/issues/{number}/comments?per_page=100", owner, repo, number)
@@ -97,15 +104,34 @@ public class GitHubClient {
     }
 
     /**
-     * How many GitHub requests are left this hour, e.g. "4997 of 5000".
+     * GitHub's request allowance: how many are left, out of how many, and when it fills up again.
+     */
+    public record RateLimit(int remaining, int limit, Instant resetsAt) {
+
+        /** The reset time on this Mac's clock, e.g. "21:05". */
+        public String resetTime() {
+            return LocalTime.ofInstant(resetsAt, ZoneId.systemDefault()).truncatedTo(ChronoUnit.MINUTES).toString();
+        }
+
+        @Override
+        public String toString() { // e.g. "4997 of 5000 (resets at 21:05)"
+            return remaining + " of " + limit + " (resets at " + resetTime() + ")";
+        }
+    }
+
+    /**
+     * The current request allowance, read from GitHub's X-RateLimit headers.
      * Asking costs nothing: calls to /rate_limit don't count against the limit.
      */
-    public String requestsLeft() {
+    public RateLimit rateLimit() {
         HttpHeaders headers = restClient.get()
                 .uri("/rate_limit")
                 .retrieve()
                 .toBodilessEntity()
                 .getHeaders();
-        return headers.getFirst("X-RateLimit-Remaining") + " of " + headers.getFirst("X-RateLimit-Limit");
+        return new RateLimit(
+                Integer.parseInt(headers.getFirst("X-RateLimit-Remaining")),
+                Integer.parseInt(headers.getFirst("X-RateLimit-Limit")),
+                Instant.ofEpochSecond(Long.parseLong(headers.getFirst("X-RateLimit-Reset")))); // seconds since 1970
     }
 }

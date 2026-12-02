@@ -3,6 +3,7 @@
 services:
   postgres:
     image: postgres:16
+    restart: unless-stopped       # start again whenever Docker starts, unless stopped by hand
     environment:
       POSTGRES_DB: triage
       POSTGRES_USER: triage

@@ -7,7 +7,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * The first four cases are real comments from Spring Boot issues #20364, #43636, #13460 and #34466.
+ * Most cases are real comments, copied from the Spring Boot issues named next to each test.
  */
 class DuplicateParserTest {
 
@@ -41,17 +41,48 @@ class DuplicateParserTest {
     }
 
     @Test
-    void ignoresGuessesFromNonMaintainers() {
-        var comments = List.of(new GitHubComment("Maybe a duplicate of #123?", "NONE"));
+    void maintainerWinsOverOthersEvenIfOlder() {
+        var comments = List.of(
+                maintainer("Duplicate of #456"),
+                new GitHubComment("I think it's a duplicate of #123", "NONE"));
 
-        assertThat(DuplicateParser.findOriginal(comments)).isEmpty();
+        assertThat(DuplicateParser.findOriginal(comments)).contains(456);
+    }
+
+    @Test
+    void findsFullLinkToThisRepo() { // #38582
+        var comments = List.of(maintainer("Duplicates https://github.com/spring-projects/spring-boot/issues/6445."));
+
+        assertThat(DuplicateParser.findOriginal(comments)).contains(6445);
+    }
+
+    @Test
+    void usesContributorWhenMaintainerOnlyConfirms() { // #31451
+        var comments = List.of(
+                new GitHubComment("This seems to be a duplicate of "
+                        + "https://github.com/spring-projects/spring-boot/issues/31150.", "CONTRIBUTOR"),
+                maintainer("Indeed it is, @izeye. Thanks."),
+                new GitHubComment("OK thank you", "NONE"));
+
+        assertThat(DuplicateParser.findOriginal(comments)).contains(31150);
+    }
+
+    @Test
+    void findsSameAs() { // #19715
+        var comments = List.of(
+                new GitHubComment("Isn't that the same as #19660?", "CONTRIBUTOR"),
+                maintainer("Indeed it is. Thanks, @dreis2211."));
+
+        assertThat(DuplicateParser.findOriginal(comments)).contains(19660);
     }
 
     @Test
     void ignoresIssuesInOtherRepos() {
-        var comments = List.of(maintainer("Duplicate of spring-projects/spring-framework#33000"));
-
-        assertThat(DuplicateParser.findOriginal(comments)).isEmpty();
+        assertThat(DuplicateParser.findOriginal(
+                List.of(maintainer("Duplicate of spring-projects/spring-framework#33000")))).isEmpty();
+        assertThat(DuplicateParser.findOriginal(
+                List.of(maintainer("Duplicate of https://github.com/spring-projects/spring-framework/issues/33000"))))
+                .isEmpty();
     }
 
     @Test
