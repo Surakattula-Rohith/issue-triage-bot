@@ -69,4 +69,27 @@ public class IssueRepository {
                 .param("original", original)
                 .update();
     }
+
+    /**
+     * One test case for duplicate search: an issue, its title, and the older issue it duplicates.
+     */
+    public record DuplicatePair(int number, String title, int original) {
+    }
+
+    /**
+     * The fair test set: pairs whose original is an issue (not a pull request) that is OLDER than
+     * the duplicate, because the bot only ever searches back in time.
+     */
+    public List<DuplicatePair> testPairs() {
+        return jdbc.sql("""
+                        SELECT d.number, i.title, d.original
+                        FROM duplicate_of d
+                        JOIN issues i ON i.number = d.number
+                        JOIN issues o ON o.number = d.original
+                        WHERE d.original < d.number
+                        ORDER BY d.number
+                        """)
+                .query(DuplicatePair.class)
+                .list();
+    }
 }
